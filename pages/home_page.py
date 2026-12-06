@@ -14,6 +14,7 @@ class HomePage(BasePage):
         super().__init__(page)
         self.search_box = page.get_by_test_id("search-query")
         self.search_button = page.get_by_test_id("search-submit")
+        self.search_reset = page.get_by_test_id("search-reset")
         self.search_caption = page.get_by_test_id("search-caption")
         self.search_completed = page.get_by_test_id("search_completed")
         self.no_results = page.get_by_test_id("no-results")
@@ -25,10 +26,14 @@ class HomePage(BasePage):
         self.product_names = page.get_by_test_id("product-name")
         self.product_prices = page.get_by_test_id("product-price")
 
-        # Draft CSS locator for slider and pagination
-        self.price_slider_max = page.locator(".ngx-slider-pointer-max")
-        self.next_page_button = page.locator("a[aria-label='Next'], button[aria-label='Next']")
-        self.pagination_pages = page.locator("ul.pagination li.page-item")
+        self.price_slider_min = page.get_by_role("slider", name="ngx-slider")
+        self.price_slider_max = page.get_by_role("slider", name="ngx-slider-max")
+
+        self.next_page_button = page.get_by_label("Next")
+        self.prev_page_button = page.get_by_label("Previous")
+        self.pagination_pages = page.locator(
+            "ul.pagination li.page-item:not(:first-child):not(:last-child)"
+        )
         self.active_page = page.locator("ul.pagination li.page-item.active")
 
     def open(self):
@@ -42,24 +47,37 @@ class HomePage(BasePage):
         return self
 
     def sort_by(self, value: str):
+        """Select sort option: name,asc | name,desc | price,asc | price,desc."""
         self.sort_select.select_option(value)
         return self
 
     def go_to_next_page(self):
-        self.next_page_button.click()
+        with self.page.expect_response(
+            lambda r: PRODUCT_LIST.search(r.url) is not None and r.status == 200
+        ):
+            self.next_page_button.click()
         return self
 
     def category_checkbox(self, category: str):
         return self.page.get_by_role("checkbox", name=category, exact=True)
 
     def filter_by_category(self, category: str):
-        self.category_checkbox(category).check()
+        with self.page.expect_response(
+            lambda r: PRODUCT_LIST.search(r.url) is not None and r.status == 200
+        ):
+            self.category_checkbox(category).check()
         return self
 
     def set_max_price(self, target_max: int = 20):
+        """Move max price slider down to target_max using keyboard steps and response sync."""
         self.price_slider_max.focus()
-        for _ in range(4):
-            self.price_slider_max.press("PageDown")
+        while int(self.price_slider_max.get_attribute("aria-valuenow") or "0") > target_max:
+            current = int(self.price_slider_max.get_attribute("aria-valuenow") or "0")
+            key = "PageDown" if current - 20 >= target_max else "ArrowLeft"
+            with self.page.expect_response(
+                lambda r: PRODUCT_LIST.search(r.url) is not None and r.status == 200
+            ):
+                self.price_slider_max.press(key)
         return self
 
     def prices(self) -> list[float]:
@@ -70,6 +88,17 @@ class HomePage(BasePage):
 
     def names(self) -> list[str]:
         return [name.strip() for name in self.product_names.all_inner_texts()]
+
+    def product_card(self, name: str):
+        return self.product_names.filter(
+            has_text=re.compile(rf"^\s*{re.escape(name)}\s*$")
+        )
+
+    def open_product(self, name: str):
+        from pages.product_page import ProductPage
+
+        self.product_card(name).first.click()
+        return ProductPage(self.page)
 
     def open_first_product(self):
         from pages.product_page import ProductPage
