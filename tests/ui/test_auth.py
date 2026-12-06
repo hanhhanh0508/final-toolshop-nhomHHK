@@ -35,3 +35,4 @@ def test_login_empty_form_shows_required_errors(page):
     expect(login.email_error).to_have_text("Email is required")
     expect(login.password_error).to_be_visible()
     expect(login.password_error).to_have_text("Password is required")
+    expect(page).to_have_url(re.compile(r"/auth/login$"))
