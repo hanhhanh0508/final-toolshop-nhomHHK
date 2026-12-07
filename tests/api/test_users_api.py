@@ -38,7 +38,7 @@ def test_register_valid_user_omits_password(api):
 def test_login_registered_user_receives_bearer_token(api, test_user):
     """Goal: Verify the session user's login response.
     Precondition: The test_user fixture has registered a fresh account.
-    Expected: Status 200, token_type bearer and a nonempty access_token string."""
+    Expected: A nonempty bearer token identifies this user on the profile endpoint."""
     response = api.post(
         "/users/login",
         data={"email": test_user["email"], "password": test_user["password"]},
@@ -48,6 +48,11 @@ def test_login_registered_user_receives_bearer_token(api, test_user):
     assert body["token_type"] == "bearer"
     token = body.get("access_token")
     assert isinstance(token, str) and token.strip()
+
+    # Use the exact token from this login; the shared fixture obtains a separate token.
+    me = api.get("/users/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status == 200
+    assert me.json()["email"] == test_user["email"]
 
 
 def test_users_me_with_token_returns_own_profile(api, auth_headers, test_user):

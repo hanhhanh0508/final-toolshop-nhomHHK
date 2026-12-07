@@ -19,4 +19,4 @@ def test_account_logged_in_user_sees_own_name(logged_in_page):
     expect(logged_in_page).to_have_url(re.compile(r"/account/?$"))
     expect(account.title).to_have_text("My account")
     expect(account.nav_menu).to_be_visible()
-    expect(account.nav_menu).to_contain_text("QA Bot")
+    expect(account.nav_menu).to_have_text("QA Bot")
