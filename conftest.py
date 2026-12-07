@@ -10,10 +10,13 @@ import re
 import secrets
 import string
 import uuid
+import warnings
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
-from playwright.sync_api import APIRequestContext, Playwright, expect
+from playwright.sync_api import APIRequestContext, Error as PlaywrightError, Playwright, expect
 
 from pages.base_page import BasePage
 from pages.login_page import LoginPage
@@ -60,7 +63,8 @@ def configure_playwright(playwright: Playwright) -> None:
 
 
 @pytest.fixture(scope="session")
-def api(playwright: Playwright, api_url: str) -> APIRequestContext:
+def api(playwright: Playwright, api_url: str) -> Iterator[APIRequestContext]:
+    """Anonymous session client; authenticated tests pass Bearer headers per request."""
     context = playwright.request.new_context(
         base_url=api_url,
         extra_http_headers={"Accept": "application/json"},
@@ -98,7 +102,9 @@ def register_user(api: APIRequestContext, email: str, password: str):
         "email": email,
     }
     response = api.post("/users/register", data=payload)
-    if response.status == 422 and "address" in response.json():
+    errors = response.json() if response.status == 422 else {}
+    errors = errors.get("errors", errors) if isinstance(errors, dict) else {}
+    if isinstance(errors, dict) and "address" in errors:
         legacy = {
             **payload,
             "address": "1 Test St",
@@ -117,7 +123,10 @@ def test_user(api: APIRequestContext) -> dict:
     response = register_user(api, email, password)
     if response.status != 201:
         pytest.fail(f"User registration failed: HTTP {response.status}")
-    return {"email": email, "password": password, "id": response.json()["id"]}
+    return {
+        "email": email, "password": password, "id": response.json()["id"],
+        "first_name": "QA", "last_name": "Bot",
+    }
 
 
 @pytest.fixture(scope="session")
@@ -128,7 +137,10 @@ def auth_token(api: APIRequestContext, test_user: dict) -> str:
     )
     if response.status != 200:
         pytest.fail(f"Login failed: HTTP {response.status}")
-    return response.json()["access_token"]
+    token = response.json().get("access_token")
+    if not isinstance(token, str) or not token:
+        pytest.fail("Login did not return a nonempty access_token")
+    return token
 
 
 @pytest.fixture(scope="session")
@@ -137,8 +149,9 @@ def auth_headers(auth_token: str) -> dict:
 
 
 @pytest.fixture(scope="session")
-def _authenticated_state(browser, browser_context_args, base_url: str, test_user: dict,
-                         tmp_path_factory) -> dict:
+def _authenticated_state(
+    browser, browser_context_args, base_url: str, test_user: dict, tmp_path_factory,
+) -> dict:
     """Log in once per worker; keep sessionStorage separate from storage_state."""
     path = tmp_path_factory.mktemp("auth") / "state.json"
     context = browser.new_context(**{**browser_context_args, "base_url": base_url})
@@ -150,7 +163,9 @@ def _authenticated_state(browser, browser_context_args, base_url: str, test_user
         return {
             "storage_state": str(path),
             "origin": page.evaluate("() => location.origin"),
-            "session_storage": page.evaluate("() => Object.fromEntries(Object.entries(sessionStorage))"),
+            "session_storage": page.evaluate(
+                "() => Object.fromEntries(Object.entries(sessionStorage))"
+            ),
         }
     finally:
         context.close()
@@ -162,13 +177,11 @@ def auth_state(_authenticated_state: dict) -> str:
     return _authenticated_state["storage_state"]
 
 
-@pytest.fixture
-def logged_in_page(new_context, auth_state: str, _authenticated_state: dict):
-    """Fresh context per test; restore BUGGY sessionStorage before application code."""
-    context = new_context(storage_state=auth_state)
+def _restore_session_storage(context, authenticated_state: dict) -> None:
+    """Only restore on the captured UI origin, never into an external page/frame."""
     snapshot = json.dumps({
-        "origin": _authenticated_state["origin"],
-        "entries": _authenticated_state["session_storage"],
+        "origin": authenticated_state["origin"],
+        "entries": authenticated_state["session_storage"],
     })
     context.add_init_script("""(snapshot => {
         if (location.origin === snapshot.origin) {
@@ -177,16 +190,35 @@ def logged_in_page(new_context, auth_state: str, _authenticated_state: dict):
             }
         }
     })(""" + snapshot + ");")
+
+
+@pytest.fixture
+def logged_in_page(new_context, auth_state: str, _authenticated_state: dict):
+    """Fresh context per test, managed by pytest-playwright for tracing and teardown."""
+    context = new_context(storage_state=auth_state)
+    _restore_session_storage(context, _authenticated_state)
     return context.new_page()
 
 
 @pytest.fixture
-def new_cart(api: APIRequestContext) -> str:
-    """Create a separate cart per test; missing BUGGY /carts is an environment error."""
+def new_cart(api: APIRequestContext) -> Iterator[str]:
+    """Own one cart per test; clean it up even if the test fails, without hiding failures."""
     response = api.post("/carts")
     if response.status != 201:
         pytest.fail(
             f"POST /carts expected 201, got {response.status}. "
             "If BUGGY does not provide /carts, classify this as an environment difference, not a bug."
         )
-    return response.json()["id"]
+    cart_id = response.json().get("id")
+    if not isinstance(cart_id, str) or not cart_id:
+        pytest.fail("POST /carts did not return a nonempty string id")
+    try:
+        yield cart_id
+    finally:
+        # Only touch the cart created above. Cleanup warnings never mask a test failure.
+        try:
+            deleted = api.delete(f"/carts/{quote(cart_id, safe='')}")
+            if deleted.status not in (204, 404):
+                warnings.warn(f"Test cart cleanup returned HTTP {deleted.status}", stacklevel=2)
+        except PlaywrightError:
+            warnings.warn("Test cart cleanup failed due to a transport error", stacklevel=2)

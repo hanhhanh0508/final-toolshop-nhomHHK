@@ -14,10 +14,14 @@ def test_cart_add_quantity_two_persists_matching_product(api: APIRequestContext,
     assert catalog.status == 200, f"GET /products returned {catalog.status}"
     products = catalog.json()["data"]
     assert products, "The product catalog must not be empty"
-    product = products[0]
+    product = next(
+        (item for item in products if item.get("in_stock", True) and not item.get("is_rental", False)),
+        None,
+    )
+    assert product is not None, "First catalog page must contain an available non-rental product"
 
     added = api.post(f"/carts/{new_cart}", data={"product_id": product["id"], "quantity": 2})
-    assert added.ok, f"Adding to cart returned {added.status}"
+    assert added.status == 200, f"Adding to cart returned {added.status}"
     saved = api.get(f"/carts/{new_cart}")
     assert saved.status == 200, f"GET cart returned {saved.status}"
     items = saved.json()["cart_items"]

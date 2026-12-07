@@ -14,7 +14,9 @@ class BasePage:
         self.nav_sign_in = page.get_by_test_id("nav-sign-in")
         self.nav_cart = page.get_by_test_id("nav-cart")
         self.cart_quantity = page.get_by_test_id("cart-quantity")
-        self.nav_menu = page.get_by_test_id("nav-menu")
+        self.nav_menu = page.get_by_test_id("nav-menu").or_(
+            page.get_by_test_id("nav-user-menu")
+        )
         self.toast = page.get_by_role("alert")
 
     def open(self):
