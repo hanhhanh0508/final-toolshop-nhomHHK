@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Each job runs its own Toolshop stack in Docker.
+  BASE_URL: http://localhost:4200
+  API_URL: http://localhost:8091
+
+jobs:
+  test:
+    name: test (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false            # one browser failing must not cancel the other two
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Toolshop containers
+        run: docker compose -f toolshop/docker-compose.yml up -d   # the UI compiles while we install
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install browser
+        run: playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Wait for Toolshop and load seed data
+        run: bash toolshop/start.sh
+
+      - name: Run tests
+        # Limit concurrency to two workers and allow one retry on PROD.
+        run: >
+          python -m pytest --browser ${{ matrix.browser }}
+          -n 2 --reruns 1
+          --tracing retain-on-failure --screenshot only-on-failure
+          --html=report.html --self-contained-html
+
+      - name: Upload report and traces
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.browser }}
+          path: |
+            report.html
+            test-results/
+          retention-days: 7
+
+  buggy:
+    name: regression on BUGGY (expected to fail)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      SPRINT: sprint5-with-bugs   # toolshop/docker-compose.yml starts the BUGGY version
+      ROUTE_PREFIX: "/#"            # BUGGY uses hash routes: /#/auth/login
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Toolshop containers
+        run: docker compose -f toolshop/docker-compose.yml up -d
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install browser
+        run: playwright install --with-deps chromium
+
+      - name: Wait for Toolshop and load seed data
+        run: bash toolshop/start.sh
+
+      - name: Run the unchanged suite against BUGGY
+        run: >
+          python -m pytest --browser chromium -n 2
+          --tracing retain-on-failure --screenshot only-on-failure
+          --html=report-buggy.html --self-contained-html
+
+      - name: Upload BUGGY evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-buggy
+          path: |
+            report-buggy.html
+            test-results/
+          retention-days: 7
