@@ -14,6 +14,7 @@ class HomePage(BasePage):
         super().__init__(page)
         self.search_box = page.get_by_test_id("search-query")
         self.search_button = page.get_by_test_id("search-submit")
+        self.footer_github = page.get_by_role("link", name=re.compile(r"^GitHub", re.IGNORECASE))
         self.search_reset = page.get_by_test_id("search-reset")
         self.search_caption = page.get_by_test_id("search-caption")
         self.search_completed = page.get_by_test_id("search_completed")
@@ -40,6 +41,12 @@ class HomePage(BasePage):
         with self.page.expect_response(lambda r: PRODUCT_LIST.search(r.url) is not None):
             super().open()
         return self
+
+    def open_github_in_new_tab(self):
+        """Capture the second tab while the footer link is clicked."""
+        with self.page.context.expect_page() as opened:
+            self.footer_github.click()
+        return opened.value
 
     def search(self, keyword: str):
         self.search_box.fill(keyword)
