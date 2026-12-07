@@ -26,3 +26,20 @@ Chạy riêng bộ smoke hoặc BDD:
 pytest -m smoke -v
 pytest tests/bdd -v
 ```
+
+## Phần Khôi — đợt fixtures và API (AI hỗ trợ)
+
+Nhánh `feature/khoi-fixtures-api` kế thừa PR #2 của Huyền để dùng `LoginPage`
+và CI, không sửa cấu hình hoặc các test của Huyền. Phần mới: fixtures dùng chung,
+API-01→04 và API-09. UI-07→10 để đợt kế tiếp; chưa coi phần Khôi đã hoàn thành.
+
+Chạy riêng: `python -m pytest tests/api -n 2 -v` (9 lượt từ 5 nhóm ca).
+Huyền dùng lại `test_user`, `auth_token`, `auth_headers`, `auth_state`, `logged_in_page`;
+truyền `headers=auth_headers` từng request, không đặt token vào context `api` chung.
+Hạnh tiếp tục dùng nguyên giao diện `ProductPage`/`CartPage` cho BDD.
+
+### Nhật ký AI của Khôi
+
+| Phần | Công cụ | Nội dung hỗ trợ | Trạng thái |
+|---|---|---|---|
+| `conftest.py`, `tests/api/test_products_api.py`, `tests/api/test_carts_api.py` | Codex | Soạn fixtures và 5 nhóm API test | Bản `AI draft`; chờ kiểm thử và hiệu chỉnh. Khôi cần tự rà soát, giải thích code trước khi nộp. |
