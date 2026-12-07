@@ -6,9 +6,9 @@ Bộ kiểm thử tự động cho ứng dụng Toolshop sử dụng Python, `py
 
 | Thành viên | Phần phụ trách chính |
 |---|---|
-| **Lê Thị Đức Hạnh** | `pages/home_page.py`, `pages/contact_page.py`, `data/search_keywords.json`, 8 ca UI (`UI-01` → `UI-06`, `UI-13` → `UI-14`), 3 ca giả lập mạng (`NET-01` → `NET-03`), BDD (`shopping.feature` & `test_shopping_bdd.py`), review PR cho Khôi. |
-| **Lưu Thị Ánh Huyền** | Kiểm thử xác thực, cấu hình CI/CD 3 trình duyệt (`chromium`, `firefox`, `webkit`), job `BUGGY` và tổng hợp `docs/BUG_REPORT.md`. |
-| **Khôi** | `pages/base_page.py`, `conftest.py`, 4 ca UI sản phẩm/giỏ hàng, 5 nhóm kiểm thử API, review PR cho Hạnh. |
+| **Lê Thị Đức Hạnh** | `pages/home_page.py`, `pages/contact_page.py`, `data/search_keywords.json`, 8 ca UI (`UI-01` → `UI-06`, `UI-13` → `UI-14`), 3 ca giả lập mạng (`NET-01` → `NET-03`), BDD (`shopping.feature` & `test_shopping_bdd.py`), review PR cho Huyền. |
+| **Lưu Thị Ánh Huyền** | `pages/login_page.py`, kiểm thử UI xác thực & tài khoản (`UI-11`, `UI-12`, `UI-15` → `UI-17`), API liên quan, cấu hình CI/CD 3 trình duyệt (`chromium`, `firefox`, `webkit`), job `BUGGY`, tổng hợp `docs/BUG_REPORT.md`, review PR cho Khôi. |
+| **Khôi** | `pages/base_page.py`, `conftest.py`, fixtures chung & kiểm thử API, kiểm thử UI sản phẩm/giỏ hàng, review PR cho Hạnh. |
 
 ## Hướng dẫn cài đặt và chạy kiểm thử
 
