@@ -6,9 +6,9 @@ Bộ kiểm thử tự động cho ứng dụng Toolshop sử dụng Python, `py
 
 ## Bàn giao phần Khôi — đợt fixtures và API
 
-Nhánh `feature/khoi-fixtures-api` kế thừa **nguyên trạng PR #2 của Huyền** để dùng
-`LoginPage` và CI. Không thay đổi workflow/Docker/settings, không merge vào `main`.
-Nên duyệt/merge PR #2 trước; sau đó PR của Khôi chỉ còn diff của Khôi, Huyền review.
+Nhánh `feature/khoi-fixtures-api` đã tích hợp `main` tại `a15fd73` (PR #1, #2,
+#3 đã merge), giữ nguyên phần Hạnh/Huyền. Không thay đổi workflow/Docker/settings.
+Phần mới của Khôi được gửi qua PR riêng để Huyền review; không push thẳng vào `main`.
 Hạnh vẫn dùng nguyên hàm của `ProductPage`/`CartPage` cho BDD.
 **UI-07→10 chưa triển khai trong đợt này.**
 
@@ -47,7 +47,8 @@ python -m pytest checks/test_fixture_contracts.py -v
 python -m pytest checks/test_auth_handoff.py -v
 ```
 
-`tests/api/` có **5 nhóm, 9 lượt test**. `checks/` chỉ kiểm tra chất lượng fixtures,
+Phần API của Khôi có **5 nhóm, 9 lượt test**; sau tích hợp Huyền,
+`tests/api/` có **9 nhóm, 13 lượt test**. `checks/` chỉ kiểm tra chất lượng fixtures,
 không tính thêm vào 17 UI/9 API của bài, không thay thế UI-15/API-05→08 của Huyền;
 pytest mặc định chỉ thu thập `tests/`. Kiểm tra contracts mock toàn bộ request;
 kiểm tra handoff dùng tài khoản riêng trên môi trường được chọn.
@@ -55,7 +56,7 @@ kiểm tra handoff dùng tài khoản riêng trên môi trường được chọ
 Máy có ROS tự thêm plugin ngoài venv: nếu pytest báo lỗi từ `/opt/ros`, chạy cùng
 lệnh với tiền tố `env -u PYTHONPATH -u PYTHONHOME`; không sửa requirements để cài thêm ROS.
 
-### Kết quả kiểm tra cục bộ của đợt Khôi
+### Kết quả cục bộ trước khi tích hợp PR #1 và #3
 
 | Lượt chạy | Kết quả / giới hạn |
 |---|---|
@@ -64,7 +65,7 @@ lệnh với tiền tố `env -u PYTHONPATH -u PYTHONHOME`; không sửa require
 | BUGGY, nguyên `tests/`, Chromium, `-n 2`, không rerun | 8 passed, 2 failed, 1 setup error. `wrench` trả cả Angled Spanner/Phillips Screwdriver/Circular Saw; UI-12 thiếu required errors; `/carts` 404 là **khác môi trường**, không tính bug. |
 | BUGGY, `checks/test_auth_handoff.py` sau sửa locator | API bearer đúng user, request ẩn danh vẫn 401. Hai context browser đều nhận `/users/me` 200 đúng email, nhưng đều fail nhãn menu: `User Data not found` thay vì `QA Bot`. Cùng một lỗi hiển thị, không tính hai lỗi. Bàn giao Huyền xác nhận trong UI-15. |
 | WebKit cục bộ | Chưa chạy được: máy thiếu `libavif16`. Không tự sửa gói hệ thống; Huyền kiểm setup/CI. |
-| GitHub CI / Docker của nhánh Khôi | Chưa chạy: chưa push/mở PR; Docker daemon cục bộ chưa hoạt động. Không lấy CI xanh của PR #2 làm bằng chứng cho code mới. |
+| GitHub CI / Docker tại mốc kiểm tra cũ | Khi đó chưa push/mở PR; Docker daemon cục bộ chưa hoạt động. Không lấy CI xanh của PR #2 làm bằng chứng cho code mới. Kết quả tích hợp mới ghi trong PR của Khôi. |
 
 Report cục bộ (được gitignore): `report-khoi-final-prod.html`,
 `report-khoi-buggy.html`, `report-khoi-handoff-buggy.html`.
@@ -72,6 +73,19 @@ Report cục bộ (được gitignore): `report-khoi-final-prod.html`,
 `test-results/khoi-handoff-buggy-confirmed/`. Huyền cần chọn bằng chứng, ghi vào
 `docs/BUG_REPORT.md` ở đợt tổng hợp; chưa coi báo cáo lỗi của nhóm đã hoàn tất.
 Không commit state đăng nhập hoặc trace thô có thể chứa token.
+
+### Tích hợp main ngày 08/12/2026
+
+- Đã ghép `main` tại `a15fd73`, giữ nguyên source/test của Hạnh và Huyền.
+- Lệnh `pytest tests checks --browser chromium --browser firefox -n 2`:
+  **72 passed, 1 failed**. BDD `pliers/2` timeout vì ô quantity bị disabled;
+  API site công khai xác nhận sản phẩm đầu tiên `Combination Pliers` có
+  `in_stock=false`. Không sửa assertion, không bỏ test, không tính đây là bug
+  nghiệp vụ của phần Khôi. BDD cần tiền điều kiện sản phẩm có thể mua.
+- Plugin cảnh báo BDD không hỗ trợ chạy nhiều browser trong cùng lượt này;
+  kết quả ma trận đầy đủ phải lấy từ từng job CI, mỗi job một browser.
+- Report cục bộ: `report-khoi-integration-prod.html`; kết quả CI và review
+  cập nhật trong PR của nhánh `feature/khoi-fixtures-api`.
 
 ### Nhật ký AI của Khôi
 
@@ -177,15 +191,15 @@ Bảng mô tả 30 kịch bản theo phân công. Dòng có nhiều bộ dữ li
 
 | ID | Chức năng | Mô tả | Các bước | Dữ liệu | Kết quả mong đợi | Test đối chiếu |
 |---|---|---|---|---|---|---|
-| API-01 | Trạng thái API | Kiểm tên ứng dụng | GET /status → đọc mã và app_name. | GET, không body | 200 và app_name bằng Toolshop. | Khôi phụ trách |
-| API-02 | Sản phẩm | Kiểm cấu trúc trang | GET /products trang 1 → đọc dữ liệu phân trang và kiểu trường. | Trang 1 | 200, cấu trúc phân trang và kiểu trường sản phẩm đúng. | Khôi phụ trách |
-| API-03 | Sản phẩm | Tìm bằng dữ liệu JSON | Đọc JSON → tìm qua API từng từ khóa → đối chiếu tên. | pliers, hammer, saw, wrench | Có kết quả phù hợp cho mỗi ca; mọi tên trả về khớp từ khóa mong đợi. | Khôi phụ trách |
-| API-04 | Lỗi API | Hai tình huống 4xx | GET /users/me không token; GET /products/does-not-exist. | Hai dòng parametrize | Lần lượt 401 và 404. | Khôi phụ trách |
+| API-01 | Trạng thái API | Kiểm tên ứng dụng | GET /status → đọc mã và app_name. | GET, không body | 200 và app_name bằng Toolshop. | `test_status_get_returns_toolshop` · `tests/api/test_products_api.py` |
+| API-02 | Sản phẩm | Kiểm cấu trúc trang | GET /products trang 1 → đọc dữ liệu phân trang và kiểu trường. | Trang 1 | 200, cấu trúc phân trang và kiểu trường sản phẩm đúng. | `test_products_first_page_returns_pagination_and_product_shape` · `tests/api/test_products_api.py` |
+| API-03 | Sản phẩm | Tìm bằng dữ liệu JSON | Đọc JSON → tìm qua API từng từ khóa → đối chiếu tên. | pliers, hammer, saw, wrench | Có kết quả phù hợp cho mỗi ca; mọi tên trả về khớp từ khóa mong đợi. | `test_search_json_keyword_returns_only_matching_products` · `tests/api/test_products_api.py` |
+| API-04 | Lỗi API | Hai tình huống 4xx | GET /users/me không token; GET /products/does-not-exist. | Hai dòng parametrize | Lần lượt 401 và 404. | `test_resource_unauthenticated_or_missing_returns_expected_4xx` · `tests/api/test_products_api.py` |
 | API-05 | Đăng ký | Trường bắt buộc | POST /users/register → đọc mã và các lỗi theo trường. | {} | 422; email và password đều có danh sách thông báo khác rỗng. | `test_register_empty_body_returns_422_with_field_errors` |
 | API-06 | Đăng ký | Kiểm phản hồi tài khoản mới | Gọi register_user → kiểm ID, email, các khóa JSON. | Email mới, mật khẩu mạnh, schema môi trường | 201, có ID, đúng email, không có khóa password. | `test_register_valid_user_omits_password` |
 | API-07 | Đăng nhập | Nhận và dùng token vừa cấp | POST /users/login → dùng chính token trả về để GET /users/me. | test_user, mật khẩu riêng | 200, bearer và access_token khác rỗng; token đọc được đúng email. | `test_login_registered_user_receives_bearer_token` |
 | API-08 | Hồ sơ | Hồ sơ đúng chủ token | GET /users/me với auth_headers riêng của request → so ID và email. | Bearer của test_user | 200, ID và email trùng với tài khoản của fixture. | `test_users_me_with_token_returns_own_profile` |
-| API-09 | Giỏ qua API | Lưu số lượng | Tạo giỏ bằng new_cart → POST sản phẩm SL 2 → GET lại giỏ. | ID sản phẩm thực tế, giỏ mới, SL 2 | Đúng sản phẩm và số lượng 2. | Khôi phụ trách |
+| API-09 | Giỏ qua API | Lưu số lượng | Tạo giỏ bằng new_cart → POST sản phẩm SL 2 → GET lại giỏ. | ID sản phẩm thực tế, giỏ mới, SL 2 | Đúng sản phẩm và số lượng 2. | `test_cart_add_quantity_two_persists_matching_product` · `tests/api/test_carts_api.py` |
 
 ### Giả lập mạng
 
