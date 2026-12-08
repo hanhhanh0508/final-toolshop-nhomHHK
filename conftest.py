@@ -4,17 +4,22 @@
 - Playwright test id attribute ('data-test') is configured here, never in pytest.ini.
 - Provides reusable API and authenticated browser fixtures for PROD and BUGGY.
 """
+import json
 import os
 import re
 import secrets
 import string
 import uuid
+import warnings
+from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
-from playwright.sync_api import APIRequestContext, Playwright, expect
+from playwright.sync_api import APIRequestContext, Error as PlaywrightError, Playwright, expect
 
 from pages.base_page import BasePage
+from pages.login_page import LoginPage
 
 
 def _load_dotenv(path: Path = Path(__file__).with_name(".env")) -> None:
@@ -58,13 +63,16 @@ def configure_playwright(playwright: Playwright) -> None:
 
 
 @pytest.fixture(scope="session")
-def api(playwright: Playwright, api_url: str) -> APIRequestContext:
+def api(playwright: Playwright, api_url: str) -> Iterator[APIRequestContext]:
+    """Anonymous session client; authenticated tests pass Bearer headers per request."""
     context = playwright.request.new_context(
         base_url=api_url,
         extra_http_headers={"Accept": "application/json"},
     )
-    yield context
-    context.dispose()
+    try:
+        yield context
+    finally:
+        context.dispose()
 
 
 def strong_password() -> str:
@@ -94,7 +102,9 @@ def register_user(api: APIRequestContext, email: str, password: str):
         "email": email,
     }
     response = api.post("/users/register", data=payload)
-    if response.status == 422 and "address" in response.json():
+    errors = response.json() if response.status == 422 else {}
+    errors = errors.get("errors", errors) if isinstance(errors, dict) else {}
+    if isinstance(errors, dict) and "address" in errors:
         legacy = {
             **payload,
             "address": "1 Test St",
@@ -112,8 +122,11 @@ def test_user(api: APIRequestContext) -> dict:
     email, password = new_email(), strong_password()
     response = register_user(api, email, password)
     if response.status != 201:
-        pytest.fail(f"User registration failed: {response.status} {response.text()}")
-    return {"email": email, "password": password, "id": response.json()["id"]}
+        pytest.fail(f"User registration failed: HTTP {response.status}")
+    return {
+        "email": email, "password": password, "id": response.json()["id"],
+        "first_name": "QA", "last_name": "Bot",
+    }
 
 
 @pytest.fixture(scope="session")
@@ -123,8 +136,11 @@ def auth_token(api: APIRequestContext, test_user: dict) -> str:
         data={"email": test_user["email"], "password": test_user["password"]},
     )
     if response.status != 200:
-        pytest.fail(f"Login failed: {response.status} {response.text()}")
-    return response.json()["access_token"]
+        pytest.fail(f"Login failed: HTTP {response.status}")
+    token = response.json().get("access_token")
+    if not isinstance(token, str) or not token:
+        pytest.fail("Login did not return a nonempty access_token")
+    return token
 
 
 @pytest.fixture(scope="session")
@@ -133,21 +149,76 @@ def auth_headers(auth_token: str) -> dict:
 
 
 @pytest.fixture(scope="session")
-def auth_state(browser, base_url: str, test_user: dict, tmp_path_factory) -> str:
+def _authenticated_state(
+    browser, browser_context_args, base_url: str, test_user: dict, tmp_path_factory,
+) -> dict:
+    """Log in once per worker; keep sessionStorage separate from storage_state."""
     path = tmp_path_factory.mktemp("auth") / "state.json"
-    context = browser.new_context(base_url=base_url)
-    page = context.new_page()
-    page.goto(BasePage.route_prefix + "/auth/login")
-    page.get_by_test_id("email").fill(test_user["email"])
-    page.get_by_test_id("password").fill(test_user["password"])
-    page.get_by_test_id("login-submit").click()
-    expect(page).to_have_url(re.compile(r"/account$"))
-    context.storage_state(path=str(path))
-    context.close()
-    return str(path)
+    context = browser.new_context(**{**browser_context_args, "base_url": base_url})
+    try:
+        page = context.new_page()
+        LoginPage(page).open().login(test_user["email"], test_user["password"])
+        expect(page).to_have_url(re.compile(r"/account$"))
+        context.storage_state(path=str(path))
+        return {
+            "storage_state": str(path),
+            "origin": page.evaluate("() => location.origin"),
+            "session_storage": page.evaluate(
+                "() => Object.fromEntries(Object.entries(sessionStorage))"
+            ),
+        }
+    finally:
+        context.close()
+
+
+@pytest.fixture(scope="session")
+def auth_state(_authenticated_state: dict) -> str:
+    """Public contract: path to cookies/localStorage, reusable by Huyen's tests."""
+    return _authenticated_state["storage_state"]
+
+
+def _restore_session_storage(context, authenticated_state: dict) -> None:
+    """Only restore on the captured UI origin, never into an external page/frame."""
+    snapshot = json.dumps({
+        "origin": authenticated_state["origin"],
+        "entries": authenticated_state["session_storage"],
+    })
+    context.add_init_script("""(snapshot => {
+        if (location.origin === snapshot.origin) {
+            for (const [key, value] of Object.entries(snapshot.entries)) {
+                sessionStorage.setItem(key, value);
+            }
+        }
+    })(""" + snapshot + ");")
 
 
 @pytest.fixture
-def logged_in_page(new_context, auth_state: str):
+def logged_in_page(new_context, auth_state: str, _authenticated_state: dict):
+    """Fresh context per test, managed by pytest-playwright for tracing and teardown."""
     context = new_context(storage_state=auth_state)
+    _restore_session_storage(context, _authenticated_state)
     return context.new_page()
+
+
+@pytest.fixture
+def new_cart(api: APIRequestContext) -> Iterator[str]:
+    """Own one cart per test; clean it up even if the test fails, without hiding failures."""
+    response = api.post("/carts")
+    if response.status != 201:
+        pytest.fail(
+            f"POST /carts expected 201, got {response.status}. "
+            "If BUGGY does not provide /carts, classify this as an environment difference, not a bug."
+        )
+    cart_id = response.json().get("id")
+    if not isinstance(cart_id, str) or not cart_id:
+        pytest.fail("POST /carts did not return a nonempty string id")
+    try:
+        yield cart_id
+    finally:
+        # Only touch the cart created above. Cleanup warnings never mask a test failure.
+        try:
+            deleted = api.delete(f"/carts/{quote(cart_id, safe='')}")
+            if deleted.status not in (204, 404):
+                warnings.warn(f"Test cart cleanup returned HTTP {deleted.status}", stacklevel=2)
+        except PlaywrightError:
+            warnings.warn("Test cart cleanup failed due to a transport error", stacklevel=2)
