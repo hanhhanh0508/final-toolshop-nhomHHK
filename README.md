@@ -10,7 +10,57 @@ Nhánh `feature/khoi-fixtures-api` đã tích hợp `main` tại `a15fd73` (PR #
 #3 đã merge), giữ nguyên phần Hạnh/Huyền. Không thay đổi workflow/Docker/settings.
 Phần mới của Khôi được gửi qua PR riêng để Huyền review; không push thẳng vào `main`.
 Hạnh vẫn dùng nguyên hàm của `ProductPage`/`CartPage` cho BDD.
-**UI-07→10 chưa triển khai trong đợt này.**
+UI-07→10 được bổ sung ở đợt UI riêng bên dưới; ghi chép đợt API này giữ lại để đối chiếu.
+
+### Bàn giao tiếp: UI-07→10 của Khôi
+
+Nhánh `feature/khoi-product-cart-ui` xuất phát từ `main` sau PR #4 (`839dad2`).
+File `tests/ui/test_cart.py` bổ sung bốn test độc lập:
+
+- UI-07: thêm số lượng 3, chờ badge bằng 3 (smoke).
+- UI-08: kiểm đúng toast `Product added to shopping cart.`.
+- UI-09: hai sản phẩm, số lượng 3 và 2; kiểm từng dòng theo tên, số lượng,
+  thành tiền và tổng giỏ bằng tổng hai dòng. Dùng Decimal để tính tiền.
+- UI-10: thêm một sản phẩm, **chờ badge 1** trước khi mở giỏ, rồi Continue Shopping.
+
+Tiền điều kiện lấy catalog bằng fixture `api`, chọn hàng còn bán, không phải rental;
+hỗ trợ `in_stock` và schema `stock` (nếu có stock thì cần ít nhất 3).
+Không hard-code ID, tên sản phẩm, tổng catalog hay URL ứng dụng. Hai sản phẩm
+cần nằm ở trang đầu; thiếu dữ liệu thì báo lỗi tiền điều kiện, không skip/xfail.
+Mỗi test dùng browser context mới. Không sửa BDD/HomePage của Hạnh hoặc settings
+của Huyền. Helper mới của CartPage không thay đổi các hàm BDD đang sử dụng.
+
+Nhật ký AI: commit `79f76d3` lưu nguyên bản **AI draft** do Codex tạo. Đợt rà soát
+tiếp theo cũng có Codex hỗ trợ: mở rộng UI-09 từ một sang hai dòng, kiểm theo tên
+thay vì thứ tự dòng, tính tiền Decimal và sửa tiền điều kiện theo schema catalog
+đã quan sát. Đây không phải xác nhận người thật đã review; Huyền cần review PR.
+
+Chạy riêng sau khi cấu hình biến môi trường:
+
+```bash
+python -m pytest tests/ui/test_cart.py --browser chromium -n 2
+python -m pytest tests/ui/test_cart.py --browser firefox -n 2
+python -m pytest tests/ui/test_cart.py -k continue --browser chromium
+```
+
+Đổi **chỉ** BASE_URL/API_URL/ROUTE_PREFIX để chạy BUGGY, giữ nguyên test và assertion.
+Report, ảnh và trace nằm trong đường dẫn gitignore; không commit token/storage state.
+
+Kết quả cục bộ ngày 08/12/2026 (đợt UI):
+
+- PROD: `tests checks --browser chromium -n 2`: **53 passed** (39 lượt nghiệp vụ
+  trong `tests/`, 14 lượt checks hỗ trợ); không thay assertion của Hạnh/Huyền.
+- PROD: bốn UI mới trên Firefox: **4 passed**; UI-10 chạy riêng Chromium:
+  **1 passed**, không cần test khác chạy trước.
+- BUGGY: cùng bốn UI, Chromium: **1 passed, 3 failed**. UI-08 hiện
+  `Oeps, something went wrong.` dù badge đã tăng; UI-09 thành tiền dòng
+  `$00.00` thay vì `$42.45`; UI-10 không tìm được button `Continue Shopping`.
+  Huyền cần đối chiếu bằng chứng để phân loại UI-10, không mặc định mọi timeout là bug.
+- Report: `report-khoi-ui-integration.html`, `report-khoi-ui-prod.html`,
+  `report-khoi-ui-buggy.html`; bằng chứng BUGGY: `test-results/khoi-ui-buggy/`.
+  Không chạy đồng thời một lượt khác dùng output mặc định `test-results/`, vì nó
+  có thể dọn mất output con. WebKit kiểm trên CI do máy cục bộ thiếu `libavif16`.
+- Kết quả CI cho commit cuối được ghi ở PR; chưa coi đợt UI đã merge hoặc được duyệt.
 
 ### Giao diện dùng chung cho Huyền
 
@@ -175,10 +225,10 @@ Bảng mô tả 30 kịch bản theo phân công. Dòng có nhiều bộ dữ li
 | UI-04 | Phân trang | Đọc trang kế tiếp | Ghi danh sách trang 1 → bấm Next → đọc trang hiện hành và danh sách mới. | Danh mục > 1 trang | Bấm `Next` chuyển sang trang `2`, danh sách sản phẩm khác rỗng và khác trang 1 (không hard-code tổng số sản phẩm). | `test_pagination_next_button_loads_second_page_products` · `tests/ui/test_search.py` |
 | UI-05 | Bộ lọc | Lọc theo danh mục | Chọn Hammer → chờ kết quả → kiểm tên từng sản phẩm. | Danh mục `Hammer` | Checkbox `Hammer` được chọn, mọi sản phẩm hiển thị đều chứa `"hammer"` (không phân biệt hoa/thường). | `test_filter_hammer_category_displays_only_hammer_products` · `tests/ui/test_filter.py` |
 | UI-06 | Bộ lọc | Giới hạn giá bằng thanh trượt | Focus nút phải → hạ về 20 → kiểm aria-valuenow và giá trên lưới. | Thanh trượt giá tối đa về `20` (`PageDown`) | Chờ phản hồi mạng hoàn tất, `aria-valuenow == "20"`, mọi giá sản phẩm hiển thị `<= 20`. | `test_filter_price_slider_max_twenty_displays_products_within_limit` · `tests/ui/test_filter.py` |
-| UI-07 | Sản phẩm | Thêm nhiều đơn vị | Mở sản phẩm đang bán → đặt SL 3 → thêm → xem badge. | Giỏ trống, SL 3 | Badge giỏ bằng 3. | Khôi phụ trách |
-| UI-08 | Sản phẩm | Thông báo thêm giỏ | Mở sản phẩm → thêm giỏ → đọc đúng nội dung thông báo. | Sản phẩm có thể mua | `Product added to shopping cart.` | Khôi phụ trách |
-| UI-09 | Giỏ hàng | Tiền theo số lượng | Ghi đơn giá → thêm hàng → mở giỏ → đối chiếu tiền dòng và tổng. | Đơn giá đọc từ UI, SL đã chọn | Tiền dòng = đơn giá × SL; tổng khớp các dòng. | Khôi phụ trách |
-| UI-10 | Giỏ hàng | Tiếp tục mua | Thêm 1 → chờ badge 1 → mở giỏ → Continue Shopping. | SL 1 | Trang danh sách mở lại và hiện sản phẩm. | Khôi phụ trách |
+| UI-07 | Sản phẩm | Thêm nhiều đơn vị | Mở sản phẩm đang bán → đặt SL 3 → thêm → xem badge. | Giỏ trống, SL 3 | Badge giỏ bằng 3. | `test_cart.py::test_product_add_three_updates_cart_badge` |
+| UI-08 | Sản phẩm | Thông báo thêm giỏ | Mở sản phẩm → thêm giỏ → đọc đúng nội dung thông báo. | Sản phẩm có thể mua | `Product added to shopping cart.` | `test_cart.py::test_product_add_displays_success_toast` |
+| UI-09 | Giỏ hàng | Tiền theo số lượng | Ghi hai đơn giá → thêm SL 3 và 2 → kiểm từng dòng và tổng. | Đơn giá đọc từ UI, giỏ mới | Tiền dòng = đơn giá × SL; tổng khớp hai dòng. | `test_cart.py::test_cart_multiple_quantity_has_correct_line_and_total` |
+| UI-10 | Giỏ hàng | Tiếp tục mua | Thêm 1 → chờ badge 1 → mở giỏ → Continue Shopping. | SL 1 | Trang danh sách mở lại và hiện sản phẩm. | `test_cart.py::test_cart_continue_shopping_returns_product_list` |
 | UI-11 | Xác thực | Email chưa đăng ký | Mở Login → nhập email mới và mật khẩu → gửi. | Email ngẫu nhiên | `Invalid email or password` và URL kết thúc bằng `/auth/login`. | `test_login_unknown_email_shows_invalid_credentials` |
 | UI-12 | Xác thực | Hai trường bắt buộc | Mở Login → để trống → gửi → kiểm hai lỗi và URL. | Email, mật khẩu trống | `Email is required`, `Password is required`; vẫn ở `/auth/login`. | `test_login_empty_form_shows_required_errors` |
 | UI-13 | Liên hệ | Thiếu chủ đề và nội dung | Mở Contact → để trống → Send → đọc lỗi hai trường. | Form Contact để trống | Hiển thị đủ 2 lỗi `"Subject is required"` và `"Message is required"`. | `test_contact_empty_form_displays_required_field_errors` · `tests/ui/test_contact.py` |
