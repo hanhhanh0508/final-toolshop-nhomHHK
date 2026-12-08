@@ -4,150 +4,6 @@
 
 Bộ kiểm thử tự động cho ứng dụng Toolshop sử dụng Python, `pytest`, `Playwright` và `pytest-bdd`.
 
-## Bàn giao phần Khôi — đợt fixtures và API
-
-Nhánh `feature/khoi-fixtures-api` đã tích hợp `main` tại `a15fd73` (PR #1, #2,
-#3 đã merge), giữ nguyên phần Hạnh/Huyền. Không thay đổi workflow/Docker/settings.
-Phần mới của Khôi được gửi qua PR riêng để Huyền review; không push thẳng vào `main`.
-Hạnh vẫn dùng nguyên hàm của `ProductPage`/`CartPage` cho BDD.
-UI-07→10 được bổ sung ở đợt UI riêng bên dưới; ghi chép đợt API này giữ lại để đối chiếu.
-
-### Bàn giao tiếp: UI-07→10 của Khôi
-
-Nhánh `feature/khoi-product-cart-ui` xuất phát từ `main` sau PR #4 (`839dad2`).
-File `tests/ui/test_cart.py` bổ sung bốn test độc lập:
-
-- UI-07: thêm số lượng 3, chờ badge bằng 3 (smoke).
-- UI-08: kiểm đúng toast `Product added to shopping cart.`.
-- UI-09: hai sản phẩm, số lượng 3 và 2; kiểm từng dòng theo tên, số lượng,
-  thành tiền và tổng giỏ bằng tổng hai dòng. Dùng Decimal để tính tiền.
-- UI-10: thêm một sản phẩm, **chờ badge 1** trước khi mở giỏ, rồi Continue Shopping.
-
-Tiền điều kiện lấy catalog bằng fixture `api`, chọn hàng còn bán, không phải rental;
-hỗ trợ `in_stock` và schema `stock` (nếu có stock thì cần ít nhất 3).
-Không hard-code ID, tên sản phẩm, tổng catalog hay URL ứng dụng. Hai sản phẩm
-cần nằm ở trang đầu; thiếu dữ liệu thì báo lỗi tiền điều kiện, không skip/xfail.
-Mỗi test dùng browser context mới. Không sửa BDD/HomePage của Hạnh hoặc settings
-của Huyền. Helper mới của CartPage không thay đổi các hàm BDD đang sử dụng.
-
-Nhật ký AI: commit `79f76d3` lưu nguyên bản **AI draft** do Codex tạo. Đợt rà soát
-tiếp theo cũng có Codex hỗ trợ: mở rộng UI-09 từ một sang hai dòng, kiểm theo tên
-thay vì thứ tự dòng, tính tiền Decimal và sửa tiền điều kiện theo schema catalog
-đã quan sát. Đây không phải xác nhận người thật đã review; Huyền cần review PR.
-
-Chạy riêng sau khi cấu hình biến môi trường:
-
-```bash
-python -m pytest tests/ui/test_cart.py --browser chromium -n 2
-python -m pytest tests/ui/test_cart.py --browser firefox -n 2
-python -m pytest tests/ui/test_cart.py -k continue --browser chromium
-```
-
-Đổi **chỉ** BASE_URL/API_URL/ROUTE_PREFIX để chạy BUGGY, giữ nguyên test và assertion.
-Report, ảnh và trace nằm trong đường dẫn gitignore; không commit token/storage state.
-
-Kết quả cục bộ ngày 08/12/2026 (đợt UI):
-
-- PROD: `tests checks --browser chromium -n 2`: **53 passed** (39 lượt nghiệp vụ
-  trong `tests/`, 14 lượt checks hỗ trợ); không thay assertion của Hạnh/Huyền.
-- PROD: bốn UI mới trên Firefox: **4 passed**; UI-10 chạy riêng Chromium:
-  **1 passed**, không cần test khác chạy trước.
-- BUGGY: cùng bốn UI, Chromium: **1 passed, 3 failed**. UI-08 hiện
-  `Oeps, something went wrong.` dù badge đã tăng; UI-09 thành tiền dòng
-  `$00.00` thay vì `$42.45`; UI-10 không tìm được button `Continue Shopping`.
-  Huyền cần đối chiếu bằng chứng để phân loại UI-10, không mặc định mọi timeout là bug.
-- Report: `report-khoi-ui-integration.html`, `report-khoi-ui-prod.html`,
-  `report-khoi-ui-buggy.html`; bằng chứng BUGGY: `test-results/khoi-ui-buggy/`.
-  Không chạy đồng thời một lượt khác dùng output mặc định `test-results/`, vì nó
-  có thể dọn mất output con. WebKit kiểm trên CI do máy cục bộ thiếu `libavif16`.
-- Kết quả CI cho commit cuối được ghi ở PR; chưa coi đợt UI đã merge hoặc được duyệt.
-
-### Giao diện dùng chung cho Huyền
-
-| Fixture/helper | Scope | Cách dùng / cam kết |
-|---|---|---|
-| `api` | session, riêng từng xdist worker | `APIRequestContext` ẩn danh; không đặt Authorization toàn cục. |
-| `new_email()`, `strong_password()`, `register_user(api, email, password)` | helper | Email duy nhất; mật khẩu ngẫu nhiên mạnh; thử schema địa chỉ phẳng chỉ khi có lỗi validation địa chỉ. |
-| `test_user` | session/worker | `id`, `email`, `password`, `first_name`, `last_name`; không dùng tài khoản chung. |
-| `auth_token`, `auth_headers` | session/worker | Truyền `headers=auth_headers` **từng request**. |
-| `auth_state` | session/worker | Vẫn trả **đường dẫn chuỗi** tới storage state trong thư mục tạm; không commit. |
-| `logged_in_page` | function | Context mới mỗi test, khôi phục cookies/localStorage và sessionStorage đúng origin, có teardown/trace của plugin. |
-| `new_cart` | function | Trả ID giỏ mới; sau test chỉ DELETE giỏ do chính fixture vừa tạo. Cleanup lỗi phát cảnh báo, không che assertion gốc. |
-
-`BasePage.nav_menu` giữ nguyên tên, hỗ trợ cả `nav-menu` (PROD) và
-`nav-user-menu` (BUGGY). Locator vẫn nằm trong `pages/`, không đổi assertion
-để cho BUGGY xanh. `storage_state` không chứa sessionStorage nên fixture khôi phục
-phần này bằng init script trước khi app chạy, theo [Playwright](https://playwright.dev/python/docs/auth#session-storage).
-
-### Test case đợt này
-
-| ID | Chức năng / bước thực hiện | Input | Kết quả mong đợi |
-|---|---|---|---|
-| API-01 | GET trạng thái dịch vụ | `/status` | 200; `app_name == "Toolshop"`; marker smoke. |
-| API-02 | GET trang đầu, kiểm từng phần tử | `page=1` | Phân trang đúng kiểu; danh sách không rỗng; id/name/price hợp lệ, không cố định tổng số hoặc ID. |
-| API-03 | GET tìm kiếm theo JSON chung | pliers, hammer, saw, wrench | 200; mọi tên khớp từ khóa; 4 lượt parametrize. |
-| API-04 | GET tài nguyên khi không có token / không tồn tại | `/users/me`, `/products/does-not-exist` | Lần lượt 401, 404; 2 lượt parametrize. |
-| API-09 | Tạo giỏ riêng → chọn sản phẩm → POST → GET → teardown | ID động, quantity=2 | POST 200; đúng một dòng hàng, đúng ID và số lượng; dọn giỏ riêng. |
-
-Chạy sau khi đặt biến môi trường theo `.env.example`:
-
-```bash
-python -m pytest tests/api -n 2 -v
-python -m pytest checks/test_fixture_contracts.py -v
-python -m pytest checks/test_auth_handoff.py -v
-```
-
-Phần API của Khôi có **5 nhóm, 9 lượt test**; sau tích hợp Huyền,
-`tests/api/` có **9 nhóm, 13 lượt test**. `checks/` chỉ kiểm tra chất lượng fixtures,
-không tính thêm vào 17 UI/9 API của bài, không thay thế UI-15/API-05→08 của Huyền;
-pytest mặc định chỉ thu thập `tests/`. Kiểm tra contracts mock toàn bộ request;
-kiểm tra handoff dùng tài khoản riêng trên môi trường được chọn.
-
-Máy có ROS tự thêm plugin ngoài venv: nếu pytest báo lỗi từ `/opt/ros`, chạy cùng
-lệnh với tiền tố `env -u PYTHONPATH -u PYTHONHOME`; không sửa requirements để cài thêm ROS.
-
-### Kết quả cục bộ trước khi tích hợp PR #1 và #3
-
-| Lượt chạy | Kết quả / giới hạn |
-|---|---|
-| PROD, `pytest tests/api -n 2` | 9 passed. |
-| PROD, bản hiệu chỉnh: `pytest tests checks --browser chromium --browser firefox -n 2` | **31 passed**: 13 lượt trong bộ bài (9 API + 2 UI Huyền × 2 browser), 18 lượt kiểm tra nội bộ. Không phải 31 test nghiệp vụ mới. |
-| BUGGY, nguyên `tests/`, Chromium, `-n 2`, không rerun | 8 passed, 2 failed, 1 setup error. `wrench` trả cả Angled Spanner/Phillips Screwdriver/Circular Saw; UI-12 thiếu required errors; `/carts` 404 là **khác môi trường**, không tính bug. |
-| BUGGY, `checks/test_auth_handoff.py` sau sửa locator | API bearer đúng user, request ẩn danh vẫn 401. Hai context browser đều nhận `/users/me` 200 đúng email, nhưng đều fail nhãn menu: `User Data not found` thay vì `QA Bot`. Cùng một lỗi hiển thị, không tính hai lỗi. Bàn giao Huyền xác nhận trong UI-15. |
-| WebKit cục bộ | Chưa chạy được: máy thiếu `libavif16`. Không tự sửa gói hệ thống; Huyền kiểm setup/CI. |
-| GitHub CI / Docker tại mốc kiểm tra cũ | Khi đó chưa push/mở PR; Docker daemon cục bộ chưa hoạt động. Không lấy CI xanh của PR #2 làm bằng chứng cho code mới. Kết quả tích hợp mới ghi trong PR của Khôi. |
-
-Report cục bộ (được gitignore): `report-khoi-final-prod.html`,
-`report-khoi-buggy.html`, `report-khoi-handoff-buggy.html`.
-Ảnh/trace BUGGY: `test-results/khoi-buggy/` và
-`test-results/khoi-handoff-buggy-confirmed/`. Huyền cần chọn bằng chứng, ghi vào
-`docs/BUG_REPORT.md` ở đợt tổng hợp; chưa coi báo cáo lỗi của nhóm đã hoàn tất.
-Không commit state đăng nhập hoặc trace thô có thể chứa token.
-
-### Tích hợp main ngày 08/12/2026
-
-- Đã ghép `main` tại `a15fd73`, giữ nguyên source/test của Hạnh và Huyền.
-- Lệnh `pytest tests checks --browser chromium --browser firefox -n 2`:
-  **72 passed, 1 failed**. BDD `pliers/2` timeout vì ô quantity bị disabled;
-  API site công khai xác nhận sản phẩm đầu tiên `Combination Pliers` có
-  `in_stock=false`. Không sửa assertion, không bỏ test, không tính đây là bug
-  nghiệp vụ của phần Khôi. BDD cần tiền điều kiện sản phẩm có thể mua.
-- Plugin cảnh báo BDD không hỗ trợ chạy nhiều browser trong cùng lượt này;
-  kết quả ma trận đầy đủ phải lấy từ từng job CI, mỗi job một browser.
-- Report cục bộ: `report-khoi-integration-prod.html`; kết quả CI và review
-  cập nhật trong PR của nhánh `feature/khoi-fixtures-api`.
-
-### Nhật ký AI của Khôi
-
-| Phần | Công cụ / bản nháp | Điểm rà soát | Hiệu chỉnh |
-|---|---|---|---|
-| Fixtures + API | Codex, commit `babf57c` (`AI draft`) | API cart chỉ kiểm `ok`, chưa dọn giỏ; fallback register chỉ đọc lỗi phẳng | Kiểm đúng HTTP 200 theo Swagger, cleanup giỏ riêng trong finally, hỗ trợ lỗi address phẳng/lồng và không retry lỗi khác. |
-| Phiên dùng chung | Codex | Cần chứng minh isolation và khôi phục sessionStorage đúng origin; menu BUGGY dùng test id khác | Thêm kiểm tra contracts/handoff, kiểm `/users/me` bằng phiên browser, giữ tên `nav_menu` và thêm test-id dự phòng. |
-
-Việc hiệu chỉnh và chạy kiểm tra ở đợt này vẫn do **Codex hỗ trợ**, không tự nhận là
-Khôi đã review thủ công. Khôi cần đọc lại, tự giải thích code và Huyền review PR
-trước khi nộp. Commit hiệu chỉnh được lưu riêng sau `AI draft`.
-
 ## Thành viên nhóm HHK
 
 | Thành viên | Phần phụ trách chính |
@@ -290,3 +146,14 @@ Các commit của PR #1 gồm `c3e54f6` (nháp) và `6d06d3b` (sau rà soát).
 |---|---|---|---|---|---|
 | UI-12 | ChatGPT | Gửi form trống và kiểm hai thông báo. | Test vẫn có thể qua nếu URL đổi sau khi gửi. | Kiểm thêm URL kết thúc bằng `/auth/login`. | Nháp `eb42290`, sửa `c0e5ec1` trong [PR #2](https://github.com/hanhhanh0508/final-toolshop-nhomHHK/pull/2). |
 | UI-15 đến UI-17, API-05 đến API-08 | ChatGPT | Đề xuất 7 test mới, phần bổ sung vào Page Object và bảng ca kiểm thử. | UI-15 lúc đầu chấp nhận tên chỉ khớp một phần. API-07 mới kiểm kiểu và nội dung token khác rỗng. | Bản rà soát so đúng cả tên và dùng chính token vừa cấp để đọc lại hồ sơ. ChatGPT cũng hỗ trợ đề xuất hai thay đổi này. | Nháp API và tài khoản: `21830dc`. Rà soát token và tên tài khoản: `acd2121`. Nháp điều hướng: `d9f0555`. |
+
+### Phần của Khôi
+
+| Hạng mục | Công cụ | Nội dung AI hỗ trợ | Điểm cần cải thiện | Hiệu chỉnh |
+|---|---|---|---|---|
+| API-09 | Codex | Gợi ý cách kiểm tra response khi thêm sản phẩm vào giỏ hàng. | Chưa kiểm tra đầy đủ HTTP status và cleanup dữ liệu. | Bổ sung assertion HTTP 200 và teardown giỏ hàng. |
+| Authentication fixture | Codex | Hỗ trợ xử lý storage state trong Playwright. | Chưa xử lý sessionStorage khi khôi phục phiên. | Bổ sung init script để khôi phục sessionStorage đúng origin. |
+| UI-09 | Codex | Gợi ý cách tính và so sánh giá trị giỏ hàng. | Chưa bao quát trường hợp nhiều sản phẩm. | Kiểm tra từng dòng sản phẩm và sử dụng Decimal để tính tiền. |
+| UI-10 | Codex | Hỗ trợ xử lý đồng bộ giao diện. | Có thể xảy ra race condition khi mở giỏ hàng. | Bổ sung điều kiện chờ cart badge cập nhật. |
+
+Commit AI draft: `babf57c`, `79f76d3`.
