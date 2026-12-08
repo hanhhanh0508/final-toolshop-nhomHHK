@@ -33,5 +33,14 @@ class CartPage(BasePage):
         row.locator("a.btn-danger").click()
         return self
 
+    def line_price_for(self, name: str):
+        """Locate a named row's subtotal without relying on cart row order."""
+        row = self.product_title(name).locator("xpath=ancestor::tr")
+        return row.get_by_test_id("line-price")
+
+    def quantity_for(self, name: str):
+        row = self.product_title(name).locator("xpath=ancestor::tr")
+        return row.get_by_test_id("product-quantity")
+
     def total_value(self) -> float:
         return money(self.total.inner_text())

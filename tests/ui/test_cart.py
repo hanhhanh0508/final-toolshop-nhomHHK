@@ -1,5 +1,7 @@
 """Khoi: independent product/cart scenarios UI-07 through UI-10."""
 
+from decimal import Decimal
+
 import pytest
 from playwright.sync_api import expect
 
@@ -15,9 +17,11 @@ def buyable_products(api):
     assert response.status == 200, "Catalog precondition: GET /products must succeed"
     products = [
         item for item in response.json()["data"]
-        if item.get("in_stock") and not item.get("is_rental")
+        if item.get("in_stock", item.get("stock", 0) >= 3)
+        and ("stock" not in item or item["stock"] >= 3)
+        and not item.get("is_rental")
     ]
-    assert products, "Catalog precondition: no buyable product on the first page"
+    assert len(products) >= 2, "Catalog precondition: need two buyable products on page 1"
     return products
 
 
@@ -46,19 +50,31 @@ def test_product_add_displays_success_toast(product):
     expect(product.toast).to_have_text("Product added to shopping cart.")
 
 
-def test_cart_multiple_quantity_has_correct_line_and_total(product):
+def test_cart_multiple_quantity_has_correct_line_and_total(product, page, buyable_products):
     """Goal: UI-09 verifies line arithmetic and the sum of cart lines.
-    Precondition: A fresh cart containing a buyable product, quantity 3.
+    Precondition: A fresh cart with two distinct buyable products, quantities 3 and 2.
     Expected: Line total equals unit price times quantity; cart total equals sum."""
-    price = product.price()
+    first_name = product.name.inner_text().strip()
+    first_price = Decimal(str(product.price()))
     product.add_to_cart(3)
     expect(product.cart_quantity).to_have_text("3")
-    cart = product.go_to_cart()
-    expect(cart.line_prices).to_have_count(1)
+    second = HomePage(page).open().open_product(buyable_products[1]["name"])
+    expect(second.quantity).to_be_enabled()
+    expect(second.unit_price).to_be_visible()
+    second_name = second.name.inner_text().strip()
+    second_price = Decimal(str(second.price()))
+    second.add_to_cart(2)
+    expect(second.cart_quantity).to_have_text("5")
+    cart = second.go_to_cart()
+    expect(cart.product_titles).to_have_count(2)
+    expect(cart.line_prices).to_have_count(2)
     expect(cart.total).to_be_visible()
-    lines = cart.line_totals()
-    assert lines == pytest.approx([price * 3])
-    assert cart.total_value() == pytest.approx(sum(lines))
+    expected_lines = [(first_name, first_price * 3, 3), (second_name, second_price * 2, 2)]
+    for name, subtotal, quantity in expected_lines:
+        expect(cart.quantity_for(name)).to_have_value(str(quantity))
+        expect(cart.line_price_for(name)).to_have_text(f"${subtotal:.2f}")
+    expected_total = sum(subtotal for _, subtotal, _ in expected_lines)
+    expect(cart.total).to_have_text(f"${expected_total:.2f}")
 
 
 def test_cart_continue_shopping_returns_product_list(product, page):
