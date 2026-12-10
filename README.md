@@ -121,11 +121,21 @@ Bảng mô tả 30 kịch bản theo phân công. Dòng có nhiều bộ dữ li
 |---|---|---|---|---|---|---|
 | BDD | Mua sắm | Tìm hàng và tính tổng giỏ | Tìm → chọn sản phẩm → ghi đơn giá → thêm số lượng → mở giỏ và so tổng. | `pliers` (SL `2`), `hammer` (SL `3`) | Tìm sản phẩm, thêm đúng số lượng vào giỏ và xác nhận tổng tiền khớp `đơn giá × số lượng`. | `test_bdd_search_and_add_multiple_items_updates_cart_total` · `tests/bdd/test_shopping_bdd.py` |
 
-## Kết quả CI và phân loại lỗi
+## Kết quả CI, Trace Viewer và báo cáo lỗi BUGGY
 
-- CI sau khi merge PR #2, trên `main` ở commit `06d64b0`: ba job PROD thành công; job BUGGY báo thất bại. [Lượt CI của PR #2 sau merge](https://github.com/hanhhanh0508/final-toolshop-nhomHHK/actions/runs/47837047448)
-- Mỗi job tải báo cáo HTML lên artifact riêng. Ở job BUGGY, mở `report-buggy.html` để đối chiếu kết quả với PROD. Ảnh và trace của test giao diện lỗi nằm trong `test-results/` của artifact. Artifact của workflow được lưu 7 ngày.
-- [Báo cáo lỗi và bằng chứng](docs/BUG_REPORT.md)
+- **Lượt chạy CI tích hợp toàn bộ 30 kịch bản (39 lượt pytest) trên nhánh `main`:** [GitHub Actions Run #15 (`b484a44`)](https://github.com/hanhhanh0508/final-toolshop-nhomHHK/actions/runs/48575377710).
+  - **Trên PROD:** Cả 3 trình duyệt **`test (chromium)`**, **`test (firefox)`**, **`test (webkit)`** đều đạt **39 passed, 0 failed**.
+  - **Trên BUGGY (`regression on BUGGY`):** Chạy nguyên bộ kiểm thử không chỉnh sửa assertion đạt **24 passed, 14 failed, 1 error** → nhóm đã đối chiếu và xác minh được **10 lỗi thật độc lập** (`BUG-01` → `BUG-10`), gộp 2 ca trùng nguyên nhân và phân loại riêng 3 ca khác biệt môi trường/phiên bản giao diện trong **[Báo cáo lỗi chi tiết `docs/BUG_REPORT.md`](docs/BUG_REPORT.md)**.
+
+### Minh chứng CI xanh 3 trình duyệt trên `main`
+
+![Kết quả CI xanh đủ 3 trình duyệt Chromium, Firefox và WebKit trên nhánh main](docs/screenshots/ci-green.png)
+
+### Minh chứng gỡ lỗi bằng Playwright Trace Viewer
+
+Ảnh dưới đây mở trực tiếp tệp `trace-1.zip` từ gói artifact `report-buggy` của ca `UI-09` (`test_cart_multiple_quantity_has_correct_line_and_total`) bằng lệnh `playwright show-trace`: khung bên trái định vị chính xác bước `Expect "to_have_text"` bị lỗi sau 15 giây, khung DOM ở giữa tô sáng ô thành tiền dòng sản phẩm đang hiển thị sai **`$00.00`**, và khung `Call` bên dưới hiển thị rõ giá trị mong đợi **`$42.45`** (`$14.15 × 3`):
+
+![Playwright Trace Viewer phân tích vết thực thi của lỗi BUG-04 trên môi trường BUGGY](docs/screenshots/trace-viewer.png)
 
 ## Sử dụng AI
 
