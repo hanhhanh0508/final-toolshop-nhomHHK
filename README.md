@@ -131,13 +131,13 @@ Bảng mô tả 30 kịch bản theo phân công. Dòng có nhiều bộ dữ li
 
 ### Phần của Hạnh
 
-Các commit của PR #1 gồm `c3e54f6` (nháp) và `6d06d3b` (sau rà soát).
+Các commit của PR #1 gồm `c3e54f6` (nháp do **ChatGPT** sinh) và `6d06d3b` (sau khi tự rà soát, hiệu chỉnh).
 
-| Hạng mục | Bản nháp AI (`AI draft`) | Vấn đề phát hiện khi rà soát | Cách tự chỉnh sửa hoàn chỉnh |
-|---|---|---|---|
-| `HomePage.set_max_price` & `UI-06` (`pages/home_page.py`, `tests/ui/test_filter.py`) | Dùng CSS `.ngx-slider-pointer-max` và bấm cứng 4 lần `PageDown` không chờ phản hồi mạng. | Sai thứ tự ưu tiên locator và gây race condition đọc giá cũ trước khi API trả kết quả mới. | Đổi sang `get_by_role("slider", name="ngx-slider-max")`, lặp theo `aria-valuenow` kết hợp `expect_response()` cho từng bước và đồng bộ DOM bằng `expect()`. |
-| `UI-14` (`tests/ui/test_contact.py`) | Upload tệp `.txt` có nội dung rồi bấm gửi ngay khi các ô bắt buộc đang trống. | Xuất hiện hàng loạt lỗi trường bắt buộc thay vì chỉ 1 lỗi duy nhất `["File should be empty."]`. | Điền hợp lệ các trường `first_name`, `last_name`, `email`, `subject`, `message` (>= 50 ký tự) trước khi đính kèm tệp từ `tmp_path`. |
-| `UI-04` (`pages/home_page.py`, `tests/ui/test_search.py`) | Dùng CSS cho nút Next và kiểm tra cứng `count() == 9`, chưa chờ API trang 2. | Dễ gãy khi dữ liệu thay đổi và vi phạm nguyên tắc không phụ thuộc số lượng cố định. | Dùng `get_by_label("Next")`, bọc `expect_response()`, kiểm tra động `pagination_pages.count() > 1` và đối chiếu danh sách sản phẩm trang 2 khác trang 1. |
+| Hạng mục | Công cụ | Bản nháp AI (`AI draft`) | Vấn đề phát hiện khi rà soát | Cách tự chỉnh sửa hoàn chỉnh |
+|---|---|---|---|---|
+| `HomePage.set_max_price` & `UI-06` (`pages/home_page.py`, `tests/ui/test_filter.py`) | ChatGPT | Dùng CSS `.ngx-slider-pointer-max` và bấm cứng 4 lần `PageDown` không chờ phản hồi mạng. | Sai thứ tự ưu tiên locator và gây race condition đọc giá cũ trước khi API trả kết quả mới. | Đổi sang `get_by_role("slider", name="ngx-slider-max")`, lặp theo `aria-valuenow` kết hợp `expect_response()` cho từng bước và đồng bộ DOM bằng `expect()`. |
+| `UI-14` (`tests/ui/test_contact.py`) | ChatGPT | Upload tệp `.txt` có nội dung rồi bấm gửi ngay khi các ô bắt buộc đang trống. | Xuất hiện hàng loạt lỗi trường bắt buộc thay vì chỉ 1 lỗi duy nhất `["File should be empty."]`. | Điền hợp lệ các trường `first_name`, `last_name`, `email`, `subject`, `message` (>= 50 ký tự) trước khi đính kèm tệp từ `tmp_path`. |
+| `UI-04` (`pages/home_page.py`, `tests/ui/test_search.py`) | ChatGPT | Dùng CSS cho nút Next và kiểm tra cứng `count() == 9`, chưa chờ API trang 2. | Dễ gãy khi dữ liệu thay đổi và vi phạm nguyên tắc không phụ thuộc số lượng cố định. | Dùng `get_by_label("Next")`, bọc `expect_response()`, kiểm tra động `pagination_pages.count() > 1` và đối chiếu danh sách sản phẩm trang 2 khác trang 1. |
 
 
 ### Phần của Huyền
